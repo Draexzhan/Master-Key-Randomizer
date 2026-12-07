@@ -98,6 +98,14 @@ public class Traps : MonoBehaviour
 	private IEnumerator DamagePlayer(int damage)
 	{
 		yield return new WaitForSeconds(4f);
+		// I don't want the damage trap to ever be able to kill the player, so on higher difficulties, I need to counterscale the damage
+		if (GameObject.FindGameObjectWithTag("Starter").GetComponent<starterScript>().diffLevel == 3)
+			FindObjectOfType<PlayerHealthAndItemScript>().subisDegats(Min(damage, 2 * (FindObjectOfType<FoxMove>().PDVActuels - 1) / 3), Vector3.zero, 0, false);
+
+		else if (GameObject.FindGameObjectWithTag("Starter").GetComponent<starterScript>().diffLevel == 4)
+			FindObjectOfType<PlayerHealthAndItemScript>().subisDegats(Min(damage, (FindObjectOfType<FoxMove>().PDVActuels - 1) / 2), Vector3.zero, 0, false);
+
+		else
 		FindObjectOfType<PlayerHealthAndItemScript>().subisDegats(Min(damage, FindObjectOfType<FoxMove>().PDVActuels - 1), Vector3.zero, 0, false);
 	}
 	#endregion damage trap

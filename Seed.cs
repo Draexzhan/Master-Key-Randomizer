@@ -10,26 +10,29 @@ using System.Linq;
 using System.IO;
 using MonoMod.Utils;
 using UnityEngine.UIElements.Collections;
-using static UnityEngine.GridBrushBase;
 using MasterKeyRandomizer;
+using static UnityEngine.SpookyHash;
+using static UnityEngine.ParticleSystem.PlaybackState;
+using static UnityEngine.UIElements.UIR.Allocator2D;
+using static UnityEngine.GridBrushBase;
 
 
 public class Seed
 {
 	public const long BASE_ID = 12011993;
-	public static List<CheckData> Checks = new();
-	public static List<CheckData> RecollectedChecks = new(); // A list of checks that we've already collected items from
+	public static List<CheckData> Checks = [];
+	public static List<CheckData> RecollectedChecks = []; // A list of checks that we've already collected items from
 	public static System.Random rand = new();
 	public static bool DebugCheckListings = true;
 	public static int seed;
-	public static List<string> ProgressionNames = new List<string> { "Weapon Upgrade",
+	public static List<string> ProgressionNames = [ "Weapon Upgrade",
 			"Wallet Upgrade", "Lantern", "Grappling Hook", "Boomerang",
 			"Health Container", "Crystal", "Half Container", "Triple Crystal",
 			"Light Bulb", "Water Dungeon Key", "Snowy Peaks Key", "Factory Pass",
 			"Ziggurat Key", "Forge Pass", "Water Treasure", "House Treasure",
 			"Ice Treasure", "Lightning Treasure", "Gear Piece 1", "Gear Piece 2",
 			"Gear Piece 3", "Vitamins", "Boots", "Gloves", "Lens", "Balloon", "Snorkel",
-			"Ruins Warp", "Woods Potion", "Snow Potion" };
+			"Ruins Warp", "Woods Potion", "Snow Potion", "Start Warp", "Armor", "Clover", "Magnet" ];
 	public static void GenerateSeed()
 	{
 		string saveSlot = GameObject.FindGameObjectWithTag("Player").GetComponent<FoxMove>().saveslot;
@@ -43,16 +46,16 @@ public class Seed
 			LogInfo("Beginning Generation...");
 			LogInfo(CheckLookup.Locations.Count.ToString());
 			Checks.AddRange(CheckLookup.Locations.Values);
-			DirectoryInfo spoilerPath = Directory.CreateDirectory(Application.persistentDataPath + "\\SpoilerLogs");
+			Directory.CreateDirectory(Application.persistentDataPath + "\\SpoilerLogs");
 			LogInfo(Checks.Count.ToString());
 			if (PlayerPrefs.GetInt(saveSlot + "TrapRate", 0) == -1)
 			{
 				PlayerPrefs.SetInt(saveSlot + "TrapRate", rand.Next(1, 100));
 			}
 			ItemRandomizer.PopulatePrecollected();
-			ItemRandomizer.AssumeFill(Checks, PlayerPrefs.GetInt("KeysanityLogic") == 0, PlayerPrefs.GetInt(saveSlot + "TrapRate", 0));
+			ItemRandomizer.AssumeFill(Checks, PlayerPrefs.GetInt("KeysanityLogic") == 0, PlayerPrefs.GetInt(saveSlot + "TrapRate", 0), PlayerPrefs.GetInt("ProgWeight", 0));
 			string path = Application.persistentDataPath + "\\SpoilerLogs\\SpoilerLogForSeed" + seed + ".txt";
-			StreamWriter SpoilerLog = new StreamWriter(path, true);
+			StreamWriter SpoilerLog = new(path, true);
 			SpoilerLog.WriteLine("Master Key Randomizer version " + MKPluginInfo.VERSION.ToString() + "\n==========================================");
 			SpoilerLog.WriteLine("Spoiler Log for Seed " + seed.ToString() + "\n------------------------------------------\n");
 			SpoilerLog.WriteLine("Seed Settings: \n\nStarting Location - " + (PlayerPrefs.GetInt("StartLogic") == 0 ? "Starting Cave" : "Town"));
@@ -66,6 +69,7 @@ public class Seed
 			SpoilerLog.WriteLine("Boots Logic - " + (PlayerPrefs.GetInt("BootsLogic") == 0 ? "Ice Traction" : "Minimum"));
 			SpoilerLog.WriteLine("Warp Shuffle - " + (PlayerPrefs.GetInt("WarpShuffle") == 0 ? "On" : "Off"));
 			SpoilerLog.WriteLine("Dream Pedestal - " + (PlayerPrefs.GetInt("DreamLogic") == 0 ? "In Logic" : "Vanilla"));
+			SpoilerLog.WriteLine("Ultimate Sword - " + (PlayerPrefs.GetInt("UltShuffle") == 0 ? "Vanilla" : "Shuffled"));
 			SpoilerLog.WriteLine("Secret Logic - " + (PlayerPrefs.GetInt("SecretLogic") == 0 ? "All in Logic" : "Exclude Sneakiest"));
 			SpoilerLog.WriteLine("Traps - " + (PlayerPrefs.GetInt(saveSlot + "TrapRate", 0) > 0 ? "Enabled" : "Disabled"));
 			if (PlayerPrefs.GetInt(saveSlot + "TrapRate", 0) > 0)
@@ -85,6 +89,7 @@ public class Seed
 			}
 			else SpoilerLog.WriteLine("Final Boss Access - " + (PlayerPrefs.GetInt("FinalBossAccess") == 1 ? "Standard Bosses" : "All Bosses"));
 			PlayerPrefs.SetInt(saveSlot + "FinalBossAccess", PlayerPrefs.GetInt("FinalBossAccess", 0));
+			SpoilerLog.WriteLine("Progression Dampening Weight - " + PlayerPrefs.GetInt("ProgWeight"));
 
 			SpoilerLog.WriteLine("\nLocations and their items\n------------------------------------------\n");
 			foreach (CheckData check in CheckLookup.Locations.Values)
@@ -116,7 +121,7 @@ public class Seed
 			int sphere = 0;
 			//Checks.Clear();
 			//Checks.AddRange(CheckLookup.Locations.Values);
-			List<CheckData> SphereStash = new List<CheckData>();
+			List<CheckData> SphereStash = [];
 			while (true)
 			{
 				//increase the sphere count by 1
@@ -240,11 +245,6 @@ public class Seed
 			//LogDebug(PlayerPrefs.GetInt(saveSlot + "BOSS4HYDRACentrale", 0) + " Hydra.");
 			//LogDebug(PlayerPrefs.GetInt(saveSlot + "BOSSDIVEForge", 0) + " Golem.");
 		}
-	}
-
-	private static ItemData GetRandomItem(int seed)
-	{
-		return ItemLookup.TranslatedItemNames.ElementAt(rand.Next(0, ItemLookup.TranslatedItemNames.Count)).Value;
 	}
 	public class AccessChecker
 	{
@@ -402,8 +402,17 @@ public class Seed
 	public class ItemRandomizer
 	{
 		//fake items for simulating before generating.
-		public static List<string> PrecollectedItems = new List<string>();
-		private static readonly string saveSlot = GameObject.FindGameObjectWithTag("Player").GetComponent<FoxMove>().saveslot;
+		public static List<string> PrecollectedItems = [];
+		public static float ProgWeight = 0;
+		public static float ShuffleSize = 0;
+		public static int currentWeight = 0;
+		public static List<int> LastDeadEnd = [];
+		public static bool Keysanity = false;
+		public static int itemPointTotal = 0;
+		public static int itemPointCount = 0;
+		public static List<string> ShuffleList = [];
+		public static List<string> RandomShuffle = [];
+		public static CheckData FirstCheck = null;
 
 		public static void PopulatePrecollected()
 		{
@@ -462,7 +471,6 @@ public class Seed
 			PrecollectedItems.Add("Start Warp");
 			PrecollectedItems.Add("Woods Potion");
 			PrecollectedItems.Add("Triple Crystal");
-			PrecollectedItems.Add("Cheese");
 			if (PlayerPrefs.GetInt("MapSettings") == 2)
 			{
 				PrecollectedItems.Add("Overworld Map");
@@ -475,19 +483,24 @@ public class Seed
 				PrecollectedItems.Add("Forge Map");
 				PrecollectedItems.Add("Final Dungeon Map");
 			}
-			PrecollectedItems.Add("Moster Sword");
 		}
-		public static void AssumeFill(List<CheckData> ShuffledChecks, bool keysanity, int trapRate)
+		public static void AssumeFill(List<CheckData> ShuffledChecks, bool keysanity, int trapRate, int progWeight)
 		{
+			currentWeight = 0;
+			itemPointTotal = 0;
+			itemPointCount = 0;
+			LastDeadEnd.Clear();
+			Keysanity = keysanity;
+			ProgWeight = progWeight;
 			LogInfo("Beginning Fill...");
-			List<CheckData> FilledLocations = new List<CheckData>();                // A list of all the checks we've filled with items
-			List<CheckData> EmptyChecks = new();                                    // A list of all the checks that still need items
+			List<CheckData> FilledLocations = [];                // A list of all the checks we've filled with items
+			List<CheckData> EmptyChecks = [];                                    // A list of all the checks that still need items
 			Dictionary<string, int> NoAccess = AccessChecker.Access;                // A stat table to track what our current inventory grants us access to.
-			Dictionary<string, int> RemainingItems = new Dictionary<string, int>(); // What items we still need to place before this seed is considered generated.
-			Dictionary<string, int> JustTheKeyItems = new Dictionary<string, int>();    // A pool of just the key items that still need to be placed
+			Dictionary<string, int> RemainingItems = []; // What items we still need to place before this seed is considered generated.
+			Dictionary<string, int> JustTheKeyItems = [];    // A pool of just the key items that still need to be placed
 			EmptyChecks.AddRange(ShuffledChecks);
 			LogInfo("EmptyChecks Filled.");
-			Dictionary<string, CheckData> HardcodedLocations = new Dictionary<string, CheckData>();
+			Dictionary<string, CheckData> HardcodedLocations = [];
 			HardcodedLocations.Clear();
 			HardcodedLocations.AddRange(new Dictionary<string, CheckData>()
 			{
@@ -522,10 +535,29 @@ public class Seed
 			if (PlayerPrefs.GetInt("DreamLogic") == 1)
 			{
 				HardcodedLocations.Add("Moster Sword", CheckLookup.Locations["DreamSword"]);
-				PrecollectedItems.Remove("Moster Sword");
 				EmptyChecks.Remove(CheckLookup.Locations["DreamSword"]);
 			}
-
+			if (PlayerPrefs.GetInt("UltShuffle") == 0)
+			{
+				HardcodedLocations.Add("Weapon Upgrade", CheckLookup.Locations["UltimaSword"]);
+				EmptyChecks.Remove(CheckLookup.Locations["DreamSword"]);
+				PrecollectedItems.Remove("Weapon Upgrade");
+				currentWeight = 64;
+			}
+			foreach (CheckData check in EmptyChecks.ToList().OrderBy(r => rand.Next()))
+			{
+				string checkField = "CheckAccess" + check.LocationID.ToString();
+				MethodInfo CheckAccessMethod = typeof(CheckIndex).GetMethod(checkField, BindingFlags.Public | BindingFlags.Static);
+				bool canAccess = (bool)CheckAccessMethod.Invoke(null, null);
+				if (canAccess)
+				{
+					FirstCheck = check;
+					LogDebug("Reserving " + check.LocationName + " as our first progression (last to place).");
+					HardcodedLocations.Add("Error", check);
+					EmptyChecks.Remove(check);
+					break;
+				}
+			}
 			LogInfo("Cataloging Key Items...");
 			foreach (string item in PrecollectedItems.ToList().OrderBy(r => rand.Next()))
 			{
@@ -549,150 +581,283 @@ public class Seed
 				pair.Value.CheckItem = ItemCheatSheet.GetData(pair.Key);
 			}
 
-			int iterationNumber = 0;
-
-			LogInfo("Beginning randomization of Key items");
 			//BEGIN RANDOMIZATION
-			List<string> ShuffleList = new();
-			List<string> KeyList = new();
-			if (!keysanity)
+			foreach (string item in PrecollectedItems.ToList())
 			{
-				foreach (string item in PrecollectedItems.ToList())
-				{
-					if (IsDungeonKey(item))
-					{ 
-						KeyList.Add(item);
-					}
-				}
-				foreach (string item in PrecollectedItems.ToList().OrderBy(r => rand.Next()))
-				{
-					if (!IsDungeonKey(item))
-						ShuffleList.Add(item);
-				}
+				ShuffleList.Add(item);
+				itemPointTotal += ItemCheatSheet.GetData(item).PointValue;
 			}
-			else
+			itemPointCount = itemPointTotal;
+			ShuffleSize = ShuffleList.Count;
+			if (PlayerPrefs.GetInt("MapSettings") == 1)
 			{
-				foreach (string item in PrecollectedItems.ToList().OrderBy(r => rand.Next()))
-				{
-					ShuffleList.Add(item);
-				}
+				LogDebug("Adding Maps to pool");
+				EmptyChecks.Remove(PlaceItem(PreparePool(DungeonChecks.Get("Water Dungeon Key"), ShuffledChecks), "Water Dungeon Map"));
+				EmptyChecks.Remove(PlaceItem(PreparePool(DungeonChecks.Get("Light Bulb"), ShuffledChecks), "Haunted House Map"));
+				EmptyChecks.Remove(PlaceItem(PreparePool(DungeonChecks.Get("Snowy Peaks Key"), ShuffledChecks), "Snowy Peaks Map"));
+				EmptyChecks.Remove(PlaceItem(PreparePool(DungeonChecks.Get("Factory Pass"), ShuffledChecks), "Factory Map"));
+				EmptyChecks.Remove(PlaceItem(PreparePool(DungeonChecks.Get("Ziggurat Key"), ShuffledChecks), "Ziggurat Map"));
+				EmptyChecks.Remove(PlaceItem(PreparePool(DungeonChecks.Get("Forge Pass"), ShuffledChecks), "Forge Map"));
+				EmptyChecks.Remove(PlaceItem(PreparePool(DungeonChecks.Get("Final Dungeon"), ShuffledChecks), "Final Dungeon Map"));
+				EmptyChecks.Remove(PlaceItem(PreparePool(DungeonChecks.Get("Ruins"), ShuffledChecks), "Ruins Map"));
+				EmptyChecks.Remove(PlaceItem(EmptyChecks, "Overworld Map"));
 			}
-			bool placedMaps = false;
+			string lastSnagItem = null;
+			LogInfo("Beginning randomization of key items");
 			while (true)
-			{
-				int emptyAccessesRemaining = 0;
-				if (!keysanity && KeyList.Count > 0) //We have keys to place!
+			{//Place the progression items
+				bool placedSomething = false;
+				List<string> cloggedDungeons = [];
+				//LogInfo("Placing all remaining progression items.");
+				if (lastSnagItem != null)
 				{
-					emptyAccessesRemaining = EmptyChecks.Count;
-					foreach (string item in KeyList.OrderBy(r => rand.Next()))
+					ShuffleList.Remove(lastSnagItem);
+					RandomShuffle.Clear();
+					foreach (string item in ShuffleList.OrderBy(r => rand.Next()))
 					{
-						iterationNumber++;
-						List<CheckData> currentPool = PreparePool(DungeonChecks.Get(item), ShuffledChecks);
-						CheckData ChosenCheck = PlaceItem(currentPool, item);
-						if (ChosenCheck == null) //There were no places available to place this item, put it back and empty a check
-						{
-							List<CheckData> UnchosenChecks = TakeItem(currentPool, KeyList, false, keysanity);
-							foreach (CheckData u in UnchosenChecks)
-							{
-								FilledLocations.Remove(u);
-								EmptyChecks.Add(u);
-								emptyAccessesRemaining++;
-								PrecollectedItems.Add(u.CheckItem.Name);
-								if (JustTheKeyItems.TryGetValue(u.CheckItem.Name, out int _))
-									JustTheKeyItems[u.CheckItem.Name]++;
-								else
-									JustTheKeyItems.Add(u.CheckItem.Name, 1);
-								AccessAdd(u.CheckItem.Name, AccessChecker.Access);
-								LogDebug("Retrieving " + u.CheckItem.Name + " from " + u.LocationName + "!");
-								KeyList.Add(u.CheckItem.Name);
-								u.CheckItem = null;
-							}
-							break;
-						}
-						else
-						{
-							FilledLocations.Add(ChosenCheck);
-							EmptyChecks.Remove(ChosenCheck);
-							KeyList.Remove(item);
-							emptyAccessesRemaining--;
-							PrecollectedItems.Remove(item);
-							JustTheKeyItems[item]--;
-							RecollectedChecks.Clear();
-							if (JustTheKeyItems[item] == 0)
-								JustTheKeyItems.Remove(item);
-							break;
-						}
+						RandomShuffle.Add(item);
+					}
+					ShuffleList.Add(lastSnagItem);
+					RandomShuffle.Insert(0, lastSnagItem);
+					lastSnagItem = null;
+				}
+				else
+				{
+					RandomShuffle.Clear();
+					foreach (string item in ShuffleList.OrderBy(r => rand.Next()))
+					{
+						RandomShuffle.Add(item);
 					}
 				}
-				if (KeyList.Count == 0)
-				{//Place the progression items
-					//LogInfo("Placing all remaining progression items.");
-					if (!keysanity && AccessChecker.Access["Light Bulb"] < 1)
+				foreach (string item in RandomShuffle.ToList())
+				{
+					if (RandomShuffle.Count == 1)
 					{
-						AccessChecker.Access["Water Dungeon Key"] += 3;
-						AccessChecker.Access["Light Bulb"] += 9;
-						AccessChecker.Access["Snowy Peaks Key"] += 3;
-						AccessChecker.Access["Factory Pass"] += 9;
-						AccessChecker.Access["Ziggurat Key"] += 2;
-						AccessChecker.Access["Forge Pass"] += 11;
+						FirstCheck.CheckItem = ItemCheatSheet.GetData(item);
+						itemPointCount -= FirstCheck.CheckItem.PointValue;
+						currentWeight += ScoreCalc(FirstCheck, FirstCheck.CheckItem);
+						//LogDebug("Current weight: " + ThresholdCalc() + "/" + currentWeight + ". (+" + ScoreCalc(check, check.CheckItem) + ")");
+						LogInfo("And finally, placing " + item + " at check " + FirstCheck.LocationName + ". Current weight: " + ThresholdCalc() + "/" + currentWeight + ". (+" + ScoreCalc(FirstCheck, FirstCheck.CheckItem) + ")");
+						JustTheKeyItems.Clear();
+						placedSomething = true;
+						break;
 					}
-					if (PlayerPrefs.GetInt("MapSettings") == 1 && placedMaps == false)
+					CheckData ChosenCheck = null;
+					if (AccessChecker.Access.ContainsKey(item))
 					{
-						LogDebug("Adding Maps to pool");
-						EmptyChecks.Remove(PlaceItem(PreparePool(DungeonChecks.Get("Water Dungeon Key"), ShuffledChecks), "Water Dungeon Map"));
-						EmptyChecks.Remove(PlaceItem(PreparePool(DungeonChecks.Get("Light Bulb"), ShuffledChecks), "Haunted House Map"));
-						EmptyChecks.Remove(PlaceItem(PreparePool(DungeonChecks.Get("Snowy Peaks Key"), ShuffledChecks), "Snowy Peaks Map"));
-						EmptyChecks.Remove(PlaceItem(PreparePool(DungeonChecks.Get("Factory Pass"), ShuffledChecks), "Factory Map"));
-						EmptyChecks.Remove(PlaceItem(PreparePool(DungeonChecks.Get("Ziggurat Key"), ShuffledChecks), "Ziggurat Map"));
-						EmptyChecks.Remove(PlaceItem(PreparePool(DungeonChecks.Get("Forge Pass"), ShuffledChecks), "Forge Map"));
-						EmptyChecks.Remove(PlaceItem(PreparePool(DungeonChecks.Get("Final Dungeon"), ShuffledChecks), "Final Dungeon Map"));
-						EmptyChecks.Remove(PlaceItem(PreparePool(DungeonChecks.Get("Ruins"), ShuffledChecks), "Ruins Map"));
-						EmptyChecks.Remove(PlaceItem(EmptyChecks, "Overworld Map"));
-						placedMaps = true;
+						AccessSubtract(item, AccessChecker.Access);
 					}
-					string item = ShuffleList.OrderBy(r => rand.Next()).First();
-					if (!JustTheKeyItems.TryGetValue(item, out int _))
+					//if (!Keysanity && IsDungeonKey(item))
+					//{
+					//	ChosenCheck = PlaceItem(PreparePool(DungeonChecks.Get(item), ShuffledChecks), item, (int)ThresholdCalc(ItemCheatSheet.GetData(item).PointValue), ShuffleList.Count - 1);
+					//	if (ChosenCheck == null)
+					//	{
+					//		int openChecks = 0;
+					//		foreach (CheckData check in PreparePool(DungeonChecks.Get(item), ShuffledChecks))
+					//		{
+					//			string checkField = "CheckAccess" + check.LocationID.ToString();
+					//			MethodInfo CheckAccessMethod = typeof(CheckIndex).GetMethod(checkField, BindingFlags.Public | BindingFlags.Static);
+					//			bool canAccess = (bool)CheckAccessMethod.Invoke(null, null);
+					//			if (canAccess && check.CheckItem == null)
+					//			{
+					//				openChecks++;
+					//			}
+					//		}
+					//		//LogDebug("Open checks for this key: " + openChecks);
+					//		if (openChecks == 0)
+					//		{
+					//			LogDebug(item + " has no available places to be put in its dungeon.");
+					//			placedSomething = false;
+					//			break;
+					//		}
+					//	}
+					//}
+					//else
+					//{
+					if (!Keysanity)
 					{
-						ShuffleList.Remove(item);
+						//if ((GetAccessSize(PreparePool(DungeonChecks.Get("Water Dungeon Key"), ShuffledChecks)) >= GetCount("Water Dungeon Key") || GetCount("Water Dungeon Key") == 0)
+						//&& (GetAccessSize(PreparePool(DungeonChecks.Get("Ziggurat Key"), ShuffledChecks)) >= GetCount("Ziggurat Key") || GetCount("Ziggurat Key") == 0)
+						//&& (GetAccessSize(PreparePool(DungeonChecks.Get("Light Bulb"), ShuffledChecks)) >= GetCount("Light Bulb") || GetCount("Light Bulb") == 0)
+						//&& (GetAccessSize(PreparePool(DungeonChecks.Get("Snowy Peaks Key"), ShuffledChecks)) >= GetCount("Snowy Peaks Key") || GetCount("Snowy Peaks Key") == 0)
+						//&& (GetAccessSize(PreparePool(DungeonChecks.Get("Forge Pass"), ShuffledChecks)) >= GetCount("Forge Pass") || GetCount("Forge Pass") == 0)
+						//&& (GetAccessSize(PreparePool(DungeonChecks.Get("Factory Pass"), ShuffledChecks)) >= GetCount("Factory Pass") || GetCount("Factory Pass") == 0))
+						//{
+							if (IsDungeonKey(item))
+								ChosenCheck = PlaceItem(PreparePool(DungeonChecks.Get(item), ShuffledChecks), item, (int)ThresholdCalc(ItemCheatSheet.GetData(item).PointValue), ShuffleList.Count - 1);
+							else
+								ChosenCheck = PlaceItem(EmptyChecks, item, (int)ThresholdCalc(ItemCheatSheet.GetData(item).PointValue), ShuffleList.Count - 1);
+						//}
+						//LogDebug(item);
+						//LogDebug(GetAccessSize(PreparePool(DungeonChecks.Get("Water Dungeon Key"), ShuffledChecks)).ToString() + " vs. " + GetCount("Water Dungeon Key").ToString());
+						//LogDebug(GetAccessSize(PreparePool(DungeonChecks.Get("Ziggurat Key"), ShuffledChecks)).ToString() + " vs. " + GetCount("Ziggurat Key").ToString());
+						//LogDebug(GetAccessSize(PreparePool(DungeonChecks.Get("Snowy Peaks Key"), ShuffledChecks)).ToString() + " vs. " + GetCount("Snowy Peaks Key").ToString());
+						//LogDebug(GetAccessSize(PreparePool(DungeonChecks.Get("Light Bulb"), ShuffledChecks)).ToString() + " vs. " + GetCount("Light Bulb Key").ToString());
+						//LogDebug(GetAccessSize(PreparePool(DungeonChecks.Get("Factory Pass"), ShuffledChecks)).ToString() + " vs. " + GetCount("Factory Pass").ToString());
+						//LogDebug(GetAccessSize(PreparePool(DungeonChecks.Get("Forge Pass"), ShuffledChecks)).ToString() + " vs. " + GetCount("Forge Pass").ToString());
 					}
 					else
+						ChosenCheck = PlaceItem(EmptyChecks, item, (int)ThresholdCalc(ItemCheatSheet.GetData(item).PointValue), ShuffleList.Count - 1);
+					//}
+					if (ChosenCheck != null) //We placed a thing!
 					{
-						CheckData ChosenCheck = PlaceItem(EmptyChecks, item);
-						if (ChosenCheck == null) //There were no places available to place this item, put it back and empty a check
+						FilledLocations.Add(ChosenCheck);
+						EmptyChecks.Remove(ChosenCheck);
+						ShuffleList.Remove(item);
+						JustTheKeyItems[item]--;
+						RecollectedChecks.Clear();
+						if (JustTheKeyItems[item] == 0)
+							JustTheKeyItems.Remove(item);
+						placedSomething = true;
+					}
+					else if (AccessChecker.Access.ContainsKey(item))
+						AccessAdd(item, AccessChecker.Access);
+					//LogDebug(item);
+					if (IsDungeonKey(item) && ChosenCheck == null)
+					{ 
+						LogWarning("No place to place key " + item + "! " + GetCount(item).ToString() + " vs. " + GetAccessSize(PreparePool(DungeonChecks.Get(item), ShuffledChecks)));
+						placedSomething = false;
+						break;
+					}
+				}
+				//foreach (string s in ShufflesToRemove)
+				//{
+				//	ShuffleList.Remove(s);
+				//}
+				if (!placedSomething) //we were unable to place any items. We have hit a dead end and must pick items back up.
+				{
+					//LogDebug("Remaining items:");
+					//foreach (string item in ShuffleList)
+					//{
+					//	LogDebug(item);
+					//}
+					LogDebug("Switching to removal state.");
+					while (true)
+					{
+						int openChecks = 0;
+						LogDebug("Taking items back. " + ShuffledChecks.Count + " " + ShuffleList.Count);
+						List<CheckData> UnchosenChecks = TakeItem(ShuffledChecks, true, ShuffleList.Count);
+						foreach (CheckData u in UnchosenChecks)
 						{
-							List<CheckData> UnchosenChecks = TakeItem(ShuffledChecks, ShuffleList, true, keysanity);
+							FilledLocations.Remove(u);
+							EmptyChecks.Add(u);
+							if (JustTheKeyItems.TryGetValue(u.CheckItem.Name, out int _))
+								JustTheKeyItems[u.CheckItem.Name]++;
+							else
+								JustTheKeyItems.Add(u.CheckItem.Name, 1);
+							AccessAdd(u.CheckItem.Name, AccessChecker.Access);
+							LogInfo("Retrieving " + u.CheckItem.Name + " from " + u.LocationName + "!");
+							ShuffleList.Add(u.CheckItem.Name);
+							u.CheckItem = null;
+						}
+						RecollectedChecks.Clear();
+						if (UnchosenChecks.Count() == 0 && currentWeight > 0)
+						{
+							LogWarning("Are we stuck?");
+							foreach (CheckData u in ShuffledChecks)
+							{
+								if (u.CheckItem != null)
+									UnchosenChecks.Add(u);
+							}
+							bool superUnchosen = false;
 							foreach (CheckData u in UnchosenChecks)
+							{
+								bool Unchosen = false;
+								AccessAdd(u.CheckItem.Name, AccessChecker.Access);
+								foreach (CheckData v in UnchosenChecks)
+								{
+									string checkField = "CheckAccess" + v.LocationID.ToString();
+									MethodInfo CheckAccessMethod = typeof(CheckIndex).GetMethod(checkField, BindingFlags.Public | BindingFlags.Static);
+									bool canAccess = (bool)CheckAccessMethod.Invoke(null, null);
+									if (!canAccess && !HardcodedLocations.ContainsValue(v))
+									{
+										Unchosen = false;
+									}
+								}
+								AccessSubtract(u.CheckItem.Name, AccessChecker.Access);
+								if (Unchosen)
+								{
+									superUnchosen = true;
+									LogWarning("We aren't stuck.");
+									break;
+								}
+							}
+							if (superUnchosen)
+							{
+								foreach (CheckData u in ShuffledChecks)
+								{
+									FilledLocations.Remove(u);
+									EmptyChecks.Add(u);
+									if (JustTheKeyItems.TryGetValue(u.CheckItem.Name, out int _))
+										JustTheKeyItems[u.CheckItem.Name]++;
+									else
+										JustTheKeyItems.Add(u.CheckItem.Name, 1);
+									AccessAdd(u.CheckItem.Name, AccessChecker.Access);
+									//LogInfo("Retrieving " + u.CheckItem.Name + " from " + u.LocationName + "!");
+									ShuffleList.Add(u.CheckItem.Name);
+									u.CheckItem = null;
+								}
+								LogWarning("This should officially unstuck us.");
+							}
+							foreach (CheckData u in UnchosenChecks.OrderBy(r => rand.Next()))
 							{
 								FilledLocations.Remove(u);
 								EmptyChecks.Add(u);
-								emptyAccessesRemaining++;
-								PrecollectedItems.Add(u.CheckItem.Name);
 								if (JustTheKeyItems.TryGetValue(u.CheckItem.Name, out int _))
 									JustTheKeyItems[u.CheckItem.Name]++;
 								else
 									JustTheKeyItems.Add(u.CheckItem.Name, 1);
 								AccessAdd(u.CheckItem.Name, AccessChecker.Access);
-								LogInfo("Retrieving " + u.CheckItem.Name + " from " + u.LocationName + "!");
+								//LogInfo("Retrieving " + u.CheckItem.Name + " from " + u.LocationName + "!");
 								ShuffleList.Add(u.CheckItem.Name);
 								u.CheckItem = null;
 							}
+							if (currentWeight > 0)
+							{
+								LogError("Generation appears to be stuck. If you are getting this in your output log, please inform Draex.");
+								LogError("Remaining items:");
+								foreach (string k in JustTheKeyItems.Keys)
+								{
+									Debug.Log(k + " x" + JustTheKeyItems.GetValueOrDefault(k, 999));
+								}
+								LogError("Filled Checks");
+								foreach (CheckData cd in FilledLocations)
+								{
+									Debug.Log(cd.LocationName + " has " + cd.CheckItem.Name + " for " + ScoreCalc(cd, cd.CheckItem).ToString() + " points.");
+								}
+								throw new Exception("No items to take back. Aborting generation. Please send this log to Draex.");
+							}
+						}
+						foreach (CheckData check in EmptyChecks)
+						{
+							string checkField = "CheckAccess" + check.LocationID.ToString();
+							MethodInfo CheckAccessMethod = typeof(CheckIndex).GetMethod(checkField, BindingFlags.Public | BindingFlags.Static);
+							bool canAccess = (bool)CheckAccessMethod.Invoke(null, null);
+							if (canAccess)
+							{
+								openChecks++;
+							}
+						}
+						LogDebug("Is " + openChecks.ToString() + " >= " + ShuffleList.Count.ToString());
+						LastDeadEnd.Add(ShuffleList.Count);
+						if (openChecks < ShuffleList.Count)
+						{
+							LogDebug("No, there's not enough open checks accessible, picking more items back up.");
+						}
+						else if (LoopBuster(ShuffleList.Count))
+						{
+							LogDebug("Yes, but we're stuck in a loop, picking more items back up.");
 						}
 						else
 						{
-							FilledLocations.Add(ChosenCheck);
-							EmptyChecks.Remove(ChosenCheck);
-							ShuffleList.Remove(item);
-							emptyAccessesRemaining--;
-							PrecollectedItems.Remove(item);
-							JustTheKeyItems[item]--;
-							RecollectedChecks.Clear();
-							if (JustTheKeyItems[item] == 0)
-								JustTheKeyItems.Remove(item);
+							LogDebug("Yes.");
+							break;
 						}
 					}
 				}
 				if (JustTheKeyItems.Count <= 0) //we have placed every item.
 					break;
+				LogDebug(JustTheKeyItems.Count.ToString());
 			}
 			LogInfo("All Major items have been placed. Placing remaining items...");
 			LogInfo(trapRate.ToString() + "% of junk converted to traps.");
@@ -700,15 +865,16 @@ public class Seed
 			//Now all that remains are minor items. No logic is necessary to shuffle these so we're going completely random and calling it a day.
 			//First the unique junk gets placed
 
-			foreach (string i in PrecollectedItems)
+			CheckData c = EmptyChecks.ToList().OrderBy(r => rand.Next()).FirstOrDefault();
+			c.CheckItem = ItemCheatSheet.GetData("Cheese");
+			LogInfo("Placing Cheese at check " + c.LocationName.ToString());
+			EmptyChecks.Remove(c);
+			if (PlayerPrefs.GetInt("DreamLogic") == 0)
 			{
-				if (!ProgressionNames.Contains(i))
-				{
-					CheckData c = EmptyChecks.ToList().OrderBy(r => rand.Next()).FirstOrDefault();
-					c.CheckItem = ItemCheatSheet.GetData(i);
-					LogInfo("Placing " + i + " at check " + c.LocationName.ToString());
-					EmptyChecks.Remove(c);
-				}
+				c = EmptyChecks.ToList().OrderBy(r => rand.Next()).FirstOrDefault();
+				c.CheckItem = ItemCheatSheet.GetData("Moster Sword");
+				LogInfo("Placing Moster Sword at check " + c.LocationName.ToString());
+				EmptyChecks.Remove(c);
 			}
 			//then the lazy fill for whatever might be left.
 			int junk = 0;
@@ -764,7 +930,7 @@ public class Seed
 			if (itemData.Name == "Triple Crystal")
 				CurrentAccess["Crystal"] += 3;
 
-			LogInfo(item + " added to access");
+			//LogInfo(item + " added to access");
 		}
 		public static void AccessSubtract(string item, Dictionary<string, int> CurrentAccess)
 		{
@@ -795,7 +961,7 @@ public class Seed
 
 		public static List<CheckData> PreparePool( int[] list, List<CheckData> ShuffledChecks)
 		{
-			List<CheckData> Pool = new List<CheckData>();
+			List<CheckData> Pool = [];
 			foreach (CheckData c in ShuffledChecks)
 			{
 				if (list.Contains(c.LocationID))
@@ -805,70 +971,306 @@ public class Seed
 			}
 			return Pool;
 		}
-
-		public static CheckData PlaceItem(List<CheckData> Pool, string item)
+		
+		public static CheckData PlaceItem(List<CheckData> Pool, string item, int capacity = 0, int itemsRemaining = 0)
 		{
-			if (AccessChecker.Access.ContainsKey(item))
-				AccessSubtract(item, AccessChecker.Access);
-			foreach (CheckData check in Pool.ToList().OrderBy(r => rand.Next()))
+			int accessibleChecksRemaining = 0;
+			int remainingKeys = 0;
+			List<CheckData> Accessible = [];
+			//LogDebug("Placing " + item);
+			if (IsDungeonKey(item) && !Keysanity)
+			{
+				foreach (string i in ShuffleList)
+				{
+					if (i == item)
+						remainingKeys++;
+				}
+				Pool.Sort((a, b) => b.MinKeys.CompareTo(a.MinKeys));
+			}
+			foreach (CheckData check in Pool)
 			{
 				string checkField = "CheckAccess" + check.LocationID.ToString();
 				MethodInfo CheckAccessMethod = typeof(CheckIndex).GetMethod(checkField, BindingFlags.Public | BindingFlags.Static);
 				bool canAccess = (bool)CheckAccessMethod.Invoke(null, null);
-				//LogInfo(check.LocationName + " is accessible: " + canAccess.ToString());
-
-				//we've found an empty check that we can access with our current inventory. We can place the current item here.
-				if (canAccess && (!HardBlacklist.ContainsKey(item) || !HardBlacklist[item].Contains(check.LocationID)) && !RecollectedChecks.Contains(check) && check.CheckItem == null)
+				if (IsDungeonKey(item) && !Keysanity)
 				{
-					LogInfo("Placing " + item + " at check " + check.LocationName);
+					LogDebug(check.MinKeys + " " + Pool.IndexOf(check) + " " + Pool.Count + " " + GetCount(item));
+					if (check.MinKeys < GetCount(item) && Pool.IndexOf(check) < Pool.Count - GetCount(item) && check.CheckItem == null)
+					{
+						LogDebug("Winner: " + check.LocationName + " " + check.MinKeys + " " + Pool.IndexOf(check) + " " + Pool.Count + " " + GetCount(item));
+						accessibleChecksRemaining++;
+						Accessible.Add(check);
+					}
+				}
+				else if (canAccess && check.CheckItem == null)
+				{
+					accessibleChecksRemaining++;
+					Accessible.Add(check);
+				}
+			}
+			//foreach (string location in AccessChecker.AccessCache.Keys.ToList())
+			//	AccessChecker.AccessCache[location] = false;
+			//Debug.Log(remainingKeys.ToString() + " " + Accessible.Count.ToString()); 
+			foreach (CheckData check in Accessible.ToList().OrderBy(r => rand.Next()))
+			{
+				if ((!HardBlacklist.ContainsKey(item) || !HardBlacklist[item].Contains(check.LocationID))
+					&& !RecollectedChecks.Contains(check) && check.CheckItem == null
+					&& currentWeight + ScoreCalc(check, ItemCheatSheet.GetData(item)) >= ThresholdCalc(ItemCheatSheet.GetData(item).PointValue)
+					&& (itemsRemaining <= accessibleChecksRemaining || !Keysanity || IsDungeonKey(item)))
+				{
+					//LogInfo("Placing " + item + " at check " + check.LocationName);
 					//Time to place the item!
-					check.CheckItem = ItemCheatSheet.GetData(item);
-					//reset our checks for collection
-					foreach (string location in AccessChecker.AccessCache.Keys.ToList())
-						AccessChecker.AccessCache[location] = false;
-
-					return check;
+					if (!Keysanity)
+					{
+						//Debug.Log(item);
+						if (IsDungeonKey(item))
+						{
+							//LogDebug("Is " + GetAccessSize(PreparePool(DungeonChecks.Get(item), Pool)).ToString() + " > " + GetCount(item).ToString() + "?");
+							//LogDebug("Is " + check.MinKeys.ToString() + " < " + GetCount(item).ToString() + "?");
+							//LogDebug(check.MinKeys + " vs. " + GetCount(item).ToString() + " vs. " + GetAccessSize(PreparePool(DungeonChecks.Get(item), Pool)) + " vs. " + Accessible.Count);
+							if (GetAccessSize(PreparePool(DungeonChecks.Get(item), Pool)) > GetCount(item) && check.MinKeys < GetCount(item))
+							{
+								//Debug.Log(1);
+								check.CheckItem = ItemCheatSheet.GetData(item);
+								itemPointCount -= check.CheckItem.PointValue;
+								currentWeight += ScoreCalc(check, check.CheckItem);
+								//LogDebug("Current weight: " + ThresholdCalc() + "/" + currentWeight + ". (+" + ScoreCalc(check, check.CheckItem) + ")");
+								LogInfo("Placing " + item + " at check " + check.LocationName + ". Current weight: " + ThresholdCalc() + "/" + currentWeight + ". (+" + ScoreCalc(check, check.CheckItem) + ")");
+								return check;
+							}
+						}
+						else if (DungeonChecks.Get("Water Dungeon Key").Contains(check.LocationID))
+						{
+							if (GetAccessSize(PreparePool(DungeonChecks.Get("Water Dungeon Key"), Pool)) > GetCount("Water Dungeon Key"))
+							{
+								//Debug.Log(2);
+								check.CheckItem = ItemCheatSheet.GetData(item);
+								itemPointCount -= check.CheckItem.PointValue;
+								currentWeight += ScoreCalc(check, check.CheckItem);
+								//LogDebug("Current weight: " + ThresholdCalc() + "/" + currentWeight + ". (+" + ScoreCalc(check, check.CheckItem) + ")");
+								LogInfo("Placing " + item + " at check " + check.LocationName + ". Current weight: " + ThresholdCalc() + "/" + currentWeight + ". (+" + ScoreCalc(check, check.CheckItem) + ")");
+								return check;
+							}
+						}
+						else if (DungeonChecks.Get("Light Bulb").Contains(check.LocationID))
+						{
+							if (GetAccessSize(PreparePool(DungeonChecks.Get("Light Bulb"), Pool)) > GetCount("Light Bulb"))
+							{
+								//Debug.Log(3);
+								check.CheckItem = ItemCheatSheet.GetData(item);
+								itemPointCount -= check.CheckItem.PointValue;
+								currentWeight += ScoreCalc(check, check.CheckItem);
+								LogInfo("Placing " + item + " at check " + check.LocationName + ". Current weight: " + ThresholdCalc() + "/" + currentWeight + ". (+" + ScoreCalc(check, check.CheckItem) + ")");
+								return check;
+							}
+						}
+						else if (DungeonChecks.Get("Snowy Peaks Key").Contains(check.LocationID))
+						{
+							if (GetAccessSize(PreparePool(DungeonChecks.Get("Snowy Peaks Key"), Pool)) > GetCount("Snowy Peaks Key"))
+							{
+								//Debug.Log(4);
+								check.CheckItem = ItemCheatSheet.GetData(item);
+								itemPointCount -= check.CheckItem.PointValue;
+								currentWeight += ScoreCalc(check, check.CheckItem);
+								LogInfo("Placing " + item + " at check " + check.LocationName + ". Current weight: " + ThresholdCalc() + "/" + currentWeight + ". (+" + ScoreCalc(check, check.CheckItem) + ")");
+								return check;
+							}
+						}
+						else if (DungeonChecks.Get("Factory Pass").Contains(check.LocationID))
+						{
+							if (GetAccessSize(PreparePool(DungeonChecks.Get("Factory Pass"), Pool)) > GetCount("Factory Pass"))
+							{
+								//Debug.Log(5);
+								check.CheckItem = ItemCheatSheet.GetData(item);
+								itemPointCount -= check.CheckItem.PointValue;
+								currentWeight += ScoreCalc(check, check.CheckItem);
+								LogInfo("Placing " + item + " at check " + check.LocationName + ". Current weight: " + ThresholdCalc() + "/" + currentWeight + ". (+" + ScoreCalc(check, check.CheckItem) + ")");
+								return check;
+							}
+						}
+						else if (DungeonChecks.Get("Ziggurat Key").Contains(check.LocationID))
+						{
+							if (GetAccessSize(PreparePool(DungeonChecks.Get("Ziggurat Key"), Pool)) > GetCount("Ziggurat Key"))
+							{
+								//Debug.Log(6);
+								check.CheckItem = ItemCheatSheet.GetData(item);
+								itemPointCount -= check.CheckItem.PointValue;
+								currentWeight += ScoreCalc(check, check.CheckItem);
+								LogInfo("Placing " + item + " at check " + check.LocationName + ". Current weight: " + ThresholdCalc() + "/" + currentWeight + ". (+" + ScoreCalc(check, check.CheckItem) + ")");
+								return check;
+							}
+						}
+						else if (DungeonChecks.Get("Forge Pass").Contains(check.LocationID))
+						{
+							//LogDebug(check.MinKeys + " vs. " + GetCount("Forge Pass").ToString() + " vs. " + GetAccessSize(PreparePool(DungeonChecks.Get("Forge Pass"), Pool)));
+							if (GetAccessSize(PreparePool(DungeonChecks.Get("Forge Pass"), Pool)) > GetCount("Forge Pass"))
+							{
+								//Debug.Log(7);
+								check.CheckItem = ItemCheatSheet.GetData(item);
+								itemPointCount -= check.CheckItem.PointValue;
+								currentWeight += ScoreCalc(check, check.CheckItem);
+								LogInfo("Placing " + item + " at check " + check.LocationName + ". Current weight: " + ThresholdCalc() + "/" + currentWeight + ". (+" + ScoreCalc(check, check.CheckItem) + ")");
+								return check;
+							}
+						}
+						else
+						{
+							//Debug.Log(8);
+							check.CheckItem = ItemCheatSheet.GetData(item);
+							itemPointCount -= check.CheckItem.PointValue;
+							currentWeight += ScoreCalc(check, check.CheckItem);
+							LogInfo("Placing " + item + " at check " + check.LocationName + ". Current weight: " + ThresholdCalc() + "/" + currentWeight + ". (+" + ScoreCalc(check, check.CheckItem) + ")");
+							return check;
+						}
+					}
+					else
+					{
+						//Debug.Log(9);
+						check.CheckItem = ItemCheatSheet.GetData(item);
+						itemPointCount -= check.CheckItem.PointValue;
+						currentWeight += ScoreCalc(check, check.CheckItem);
+						LogInfo("Placing " + item + " at check " + check.LocationName + ". Current weight: " + ThresholdCalc() + "/" + currentWeight + ". (+" + ScoreCalc(check, check.CheckItem) + ")");
+						return check;
+					}
 				}
 				//LogInfo("Can't place here!");
 			}
-			if (AccessChecker.Access.ContainsKey(item))
-				AccessAdd(item, AccessChecker.Access);
-			LogInfo("No places to place item.");
+			// LogInfo("No places to place item.");
 			return null;
 		}
 
-		public static List<CheckData> TakeItem(List<CheckData> pool, List<string> inventory, bool isGlobalPool, bool keysanity)
+		public static List<CheckData> TakeItem(List<CheckData> pool, bool isGlobalPool, int itemCount = 0)
 		{ //Wuh oh! There's still key items to place, but we can't access any more empty checks!
 			string takenItem = string.Empty;
-			List<CheckData> clearedCheck = new();
+			List<CheckData> tempPool = [];
+			List<CheckData> clearedCheck = [];
 			//First we have to put a placed item back in our inventory
-			foreach (CheckData check in pool.ToList().OrderBy(r => rand.Next()))
+			foreach (CheckData Check in pool)
 			{
-				if (check.CheckItem != null)
+				if (Check.CheckItem != null)
+					tempPool.Add(Check);
+			}
+			tempPool.Sort((a, b) => ScoreCalc(b, b.CheckItem).CompareTo(ScoreCalc(a, a.CheckItem)));
+			foreach (CheckData check in tempPool)
+			{
+				if (check.CheckItem != null && check != FirstCheck)
 				{
-					//LogDebug(check.LocationName + " found with " + check.CheckItem.Name);
 					string checkField = "CheckAccess" + check.LocationID.ToString();
 					MethodInfo CheckAccessMethod = typeof(CheckIndex).GetMethod(checkField, BindingFlags.Public | BindingFlags.Static);
 					bool canAccess = (bool)CheckAccessMethod.Invoke(null, null);
 
 					//we've found a filled check that we can access with our current inventory. We can take this item and start again.
-					if (canAccess)
+					if (canAccess && (Keysanity || !IsDungeonKey(check.CheckItem.Name)) && check.CheckItem.Name != "Error")
 					{
-						//Dungeon keys and warps should not be moved from their current locations unless we are placing Dungeon keys and warps, respectively.
-						if (((isGlobalPool != IsDungeonKey(check.CheckItem.Name)) || keysanity) && (!check.CheckItem.Name.Contains("Map") || PlayerPrefs.GetInt("MapSettings") != 1) && (PlayerPrefs.GetInt("WarpShuffle") == 0 || !(check.LocationID == 45 || check.LocationID == 46 || check.LocationID == 160 || check.LocationID == 161)))
+						//LogDebug(check.LocationName + " with " + check.CheckItem.Name + " can be accessed.");
+						//LogDebug("Weight calc: " + currentWeight + " - " + ScoreCalc(check, check.CheckItem) + " >= " + ThresholdCalc(-check.CheckItem.PointValue)
+						//	+ " | Valid weight? " + (!isGlobalPool || Math.Max(currentWeight - ScoreCalc(check, check.CheckItem), 0) >= ThresholdCalc(-check.CheckItem.PointValue)));
+						if (Math.Max(currentWeight - ScoreCalc(check, check.CheckItem), 0) >= ThresholdCalc(-check.CheckItem.PointValue)
+							&& (!check.CheckItem.Name.Contains("Map") || PlayerPrefs.GetInt("MapSettings") != 1)
+							&& (PlayerPrefs.GetInt("WarpShuffle") == 0 || !(check.LocationID == 45 || check.LocationID == 46 || check.LocationID == 160 || check.LocationID == 161)))
 						{
+							//LogDebug("removing " + check.CheckItem.Name + " from " + check.LocationName);
+							//LogDebug("removing item from " + check.LocationName);
+							//LogDebug((0 - Math.Min(ScoreCalc(check, check.CheckItem), currentWeight)).ToString());
+							itemPointCount += check.CheckItem.PointValue;
+							currentWeight -= Math.Min(ScoreCalc(check, check.CheckItem), currentWeight);
 							clearedCheck.Add(check);
 						}
 					}
 				}
 			}
-
 			if (clearedCheck.Count() == 0)
 			{
-				LogError("No accessible checks found!");
+				LogDebug("Keysanity disabled, and no non-keys are retrievable. Continuing retrieval.");
+				foreach (CheckData check in tempPool)
+				{
+					if (check.CheckItem != null)
+					{
+						string checkField = "CheckAccess" + check.LocationID.ToString();
+						MethodInfo CheckAccessMethod = typeof(CheckIndex).GetMethod(checkField, BindingFlags.Public | BindingFlags.Static);
+						bool canAccess = (bool)CheckAccessMethod.Invoke(null, null);
+
+						//we've found a filled check that we can access with our current inventory. We can take this item and start again.
+						if (canAccess && check.CheckItem.Name != "Error")
+						{
+							//LogDebug(check.LocationName + " with " + check.CheckItem.Name + " can be accessed.");
+							if (Math.Max(currentWeight - ScoreCalc(check, check.CheckItem), 0) >= ThresholdCalc(-check.CheckItem.PointValue)
+								&& (!check.CheckItem.Name.Contains("Map") || PlayerPrefs.GetInt("MapSettings") != 1)
+								&& (PlayerPrefs.GetInt("WarpShuffle") == 0 || !(check.LocationID == 45 || check.LocationID == 46 || check.LocationID == 160 || check.LocationID == 161)))
+							{
+								//LogDebug("removing " + check.CheckItem.Name + " from " + check.LocationName);
+								//LogDebug((0 - Math.Min(ScoreCalc(check, check.CheckItem), currentWeight)).ToString());
+								itemPointCount += check.CheckItem.PointValue;
+								currentWeight -= Math.Min(ScoreCalc(check, check.CheckItem), currentWeight);
+								clearedCheck.Add(check);
+							}
+						}
+					}
+				}
+				//LogError("No accessible checks found!");
 			}
+			LogDebug("Current weight reduced to: " + ThresholdCalc() + "/" + currentWeight);
+			if (ThresholdCalc() > currentWeight && isGlobalPool)
+				LogError("Overencumbered. This should not happen.");
 			return clearedCheck;
 		}
+		public static int ScoreCalc(CheckData check, ItemData item)
+		{
+			return check.PointValue * item.PointValue;
+		}
+
+		public static float ThresholdCalc(int bonus = 0)
+		{
+			return (((float)itemPointTotal - (float)itemPointCount + (float)bonus) / Mathf.Max((float)itemPointTotal, 1)) * ProgWeight;
+		}
+
+		public static bool LoopBuster( int number)
+		{
+			int repeats = 0;
+			foreach (int i in LastDeadEnd)
+			{
+				if (i == number)
+					{ repeats++; }
+			}
+			Debug.Log(number + " x " + repeats);
+			if (repeats >= 3)
+			{
+				LastDeadEnd.RemoveAll(delegate(int i) { return i <= number;  });
+				return true;
+			}
+
+			return false;
+		}
+
+		public static int GetCount(string item)
+		{
+			int count = 0;
+			foreach (string s in ShuffleList)
+			{
+				if (s == item)
+				{
+					count++;
+				}
+			}
+			return count;
+		}
+
+		public static int GetAccessSize(List<CheckData> pool)
+		{
+			int openChecks = 0;
+			foreach (CheckData check in pool)
+			{
+				string checkField = "CheckAccess" + check.LocationID.ToString();
+				MethodInfo CheckAccessMethod = typeof(CheckIndex).GetMethod(checkField, BindingFlags.Public | BindingFlags.Static);
+				bool canAccess = (bool)CheckAccessMethod.Invoke(null, null);
+				if (canAccess)
+				{
+					openChecks++;
+				}
+			}
+			return openChecks;
+		}
+
 	}
 	public static Dictionary<string, int[]> HardBlacklist = new()
 	{
@@ -883,7 +1285,7 @@ public class Seed
 		{ "Water Dungeon Key", new int[22] {202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 364, 365, 382} },
 		{ "Light Bulb", new int[20] {221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 240} },
 		{ "Snowy Peaks Key", new int[16] {241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 252, 253, 254, 255, 256} },
-		{ "Factory Pass", new int[23] {257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279} },
+		{ "Factory Pass", new int[28] {146, 147, 148, 149, 150, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279} },
 		{ "Ziggurat Key", new int[16] {287, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302} },
 		{ "Forge Pass", new int[27] {326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 374} },
 		{ "Final Dungeon", new int[10] {352, 353, 354, 355, 356, 357, 358, 359, 360, 361 } },

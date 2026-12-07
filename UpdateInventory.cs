@@ -184,6 +184,14 @@ public class UpdateInventory : MonoBehaviour
 			GameObject newItem = new();
 			newItem.AddComponent<UpdateInventory>().TrapEffect(itemData);
 		}
+		try
+		{
+			if (GameObject.Find("/demiReceptacle(Clone)") != null)
+			{
+				GameObject.Find("/demiReceptacle(Clone)").SetActive(false);
+			}
+		}
+		catch { LogInfo("pong?"); }
 	}
 
 	//if the object is progression, this method will run.
@@ -394,10 +402,10 @@ public class UpdateInventory : MonoBehaviour
 		itemObject.GetComponent<SpriteRenderer>().enabled = true;
 		itemObject.AddComponent<rotateTransform>().axis = Vector3.forward;
 		itemObject.GetComponent<rotateTransform>().rotationPerSecond = -2f;
-		fakePlayer.GetComponent<SpriteRenderer>().enabled = false;
 		itemObject.transform.parent = fakePlayer.transform;
 		itemObject.transform.localPosition = Vector3.zero;
 		player.gameObject.GetComponent<SpriteRenderer>().enabled = true;
+		fakePlayer.GetComponent<SpriteRenderer>().enabled = false;
 		StartCoroutine(Throwing(itemObject));
 		yield return new WaitForSeconds(0.5f);
 		player.GetComponent<Animator>().SetBool("boomerang", value: false);
@@ -448,6 +456,21 @@ public class UpdateInventory : MonoBehaviour
 						}
 					}
 				}
+				if (itemData.Name == "Weapon Upgrade" || itemData.Name == "Wallet")
+				{
+					objetRareScript[] allItems = FindObjectsOfType<objetRareScript>();
+					for (int i = 0; i < allItems.Length; i++)
+					{
+						ItemData thisItem = CheckClass.GetData(allItems[i].gameObject.name + allItems[i].transform.position.ToString()).CheckItem;
+						if (thisItem != null)
+						{
+							if (thisItem.SpriteName.Contains("Trap 5-") && itemData.Name == "Weapon Upgrade")
+								thisItem.SpriteName = "Trap 5-" + Math.Min(PlayerPrefs.GetInt(FindObjectOfType<FoxMove>().saveslot + "picLVL") + 1, 6) + ".png";
+							else if (thisItem.SpriteName.Contains("Trap 14-") && itemData.Name == "Wallet")
+								thisItem.SpriteName = "Trap 14-" + Math.Min(PlayerPrefs.GetInt(FindObjectOfType<FoxMove>().saveslot + "bourse") + 1, 3) + ".png";
+						}
+					}
+				}
 			}
 			catch (Exception e) { LogError("Error killing object: " + e); }
 			Destroy(itemObject);
@@ -455,8 +478,29 @@ public class UpdateInventory : MonoBehaviour
 		}
 		else //grab duration is extra long - this only happens for trap items to let their effects play out.
 		{
-			yield return new WaitForSeconds(grabDuration - 12);
-			itemObject.transform.position = itemObject.transform.position + Vector3.right * 50f + Vector3.up * 50f;
+			AssetBundle bundle = AssetBundle.LoadFromFile("BepInEx\\plugins\\MasterKeyRandomizer\\masterkeyrandoassets");
+			FoxMove player = GameObject.FindGameObjectWithTag("Player").GetComponent<FoxMove>();
+			player.gameObject.GetComponent<SpriteRenderer>().enabled = false;
+			player.setDesactiveMoveCinematics(val: true);
+			Sprite fakePlayerSprite = bundle.LoadAsset<Sprite>("MosterSwordFox0.png");
+			GameObject fakePlayer = new GameObject("Fake Player");
+			fakePlayer.AddComponent<SpriteRenderer>().sprite = fakePlayerSprite;
+			fakePlayer.GetComponent<SpriteRenderer>().sortingOrder = 0;
+			fakePlayer.transform.parent = player.transform;
+			fakePlayer.transform.localPosition = Vector3.zero;
+			LogDebug(":D");
+			yield return new WaitForSeconds(2f);
+			fakePlayer.GetComponent<SpriteRenderer>().sprite = bundle.LoadAsset<Sprite>("MosterSwordFox1.png");
+			LogDebug(":O");
+			yield return new WaitForSeconds(1f);
+			fakePlayer.GetComponent<SpriteRenderer>().sprite = bundle.LoadAsset<Sprite>("MosterSwordFox2.png");
+			LogDebug(":(");
+			yield return new WaitForSeconds(1f);
+			itemObject.GetComponent<SpriteRenderer>().enabled = false;
+			player.setDesactiveMoveCinematics(val: false);
+			player.gameObject.GetComponent<SpriteRenderer>().enabled = true;
+			fakePlayer.GetComponent<SpriteRenderer>().enabled = false;
+			bundle.Unload(false);
 			yield return new WaitForSeconds(12);
 			Destroy(itemObject);
 			Destroy(parent);

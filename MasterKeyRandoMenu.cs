@@ -1,4 +1,5 @@
 ﻿using static MasterKeyRandomizer.MasterKeyRandomizer;
+using static MasterKeyRandomizer.MKLogger;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -25,11 +26,14 @@ public class RandomizerEditor : MonoBehaviour
     public static int WarpShuffle = PlayerPrefs.GetInt("WarpShuffle", 1);
     public static int DreamLogic = PlayerPrefs.GetInt("DreamLogic", 1);
     public static int SecretLogic = PlayerPrefs.GetInt("SecretLogic", 0);
-	public static int TrapRate = PlayerPrefs.GetInt("TrapRate", 20);
+	public static int TrapRate = PlayerPrefs.GetInt("TrapRate", 0);
     public static int EntranceShuffle = PlayerPrefs.GetInt("EntranceShuffle", 0);
 	public static int MapSettings = PlayerPrefs.GetInt("MapSettings", 0);
 	public static int FinalBossAccess = PlayerPrefs.GetInt("FinalBossAccess", 1);
-    public static string ImportSeedFromFile = string.Empty;
+	public static int ProgWeight = Mathf.Max(PlayerPrefs.GetInt("ProgWeight", 0) - 200, 0);
+	public static int UltShuffle = PlayerPrefs.GetInt("UltShuffle", 0);
+	public static int BlindChecks = PlayerPrefs.GetInt("BlindChecks", 0);
+	public static string ImportSeedFromFile = string.Empty;
 	public static int TrapPercent = 20;
 	public static float TrapIntensity = PlayerPrefs.GetInt("TrapIntensity", 3);
 	public static float Intensity = 3;
@@ -72,13 +76,16 @@ public class RandomizerEditor : MonoBehaviour
 		GUI.Label(new Rect(10f, 140f, 160f, 40f), "Warp Shuffle:"); bool flag50 = GUI.Toggle(new Rect(140f, 140f, 140f, 20f), PlayerPrefs.GetInt("WarpShuffle") == 0, "On"); bool flag51 = GUI.Toggle(new Rect(280f, 140f, 100f, 20f), PlayerPrefs.GetInt("WarpShuffle") == 1, "Off");
 		GUI.Label(new Rect(10f, 160f, 160f, 40f), "Dream Pedestal:"); bool flag60 = GUI.Toggle(new Rect(140f, 160f, 140f, 20f), PlayerPrefs.GetInt("DreamLogic") == 0, "In Logic"); bool flag61 = GUI.Toggle(new Rect(280f, 160f, 100f, 20f), PlayerPrefs.GetInt("DreamLogic") == 1, "Vanilla");
 		GUI.Label(new Rect(10f, 180f, 160f, 40f), "Secret Logic:"); bool flag70 = GUI.Toggle(new Rect(140f, 180f, 140f, 20f), PlayerPrefs.GetInt("SecretLogic") == 0, "All in Logic"); bool flag71 = GUI.Toggle(new Rect(280f, 180f, 140f, 20f), PlayerPrefs.GetInt("SecretLogic") == 1, "Exclude Sneakiest");
-		GUI.Label(new Rect(10f, 200f, 160f, 40f), "Trap Rate:"); bool flag80 = GUI.Toggle(new Rect(140f, 200f, 140f, 20f), PlayerPrefs.GetInt("TrapRate") == 0, "Disabled"); bool flag81 = GUI.Toggle(new Rect(280f, 200f, 140f, 20f), PlayerPrefs.GetInt("TrapRate") > 0, "Enabled"); bool flag82 = GUI.Toggle(new Rect(420f, 200f, 140f, 20f), PlayerPrefs.GetInt("TrapRate") == -1, "Random");
+		GUI.Label(new Rect(10f, 200f, 160f, 40f), "Traps:"); bool flag80 = GUI.Toggle(new Rect(140f, 200f, 140f, 20f), PlayerPrefs.GetInt("TrapRate") == 0, "Disabled"); bool flag81 = GUI.Toggle(new Rect(280f, 200f, 140f, 20f), PlayerPrefs.GetInt("TrapRate") > 0, "Enabled"); bool flag82 = GUI.Toggle(new Rect(420f, 200f, 140f, 20f), PlayerPrefs.GetInt("TrapRate") == -1, "Random");
 		//percentage bar
 		//trap intensity
-		GUI.Label(new Rect(10f, 280f, 160f, 40f), "Map Shuffle:"); bool flag90 = GUI.Toggle(new Rect(140f, 280f, 140f, 20f), PlayerPrefs.GetInt("MapSettings") == 0, "Start With"); bool flag91 = GUI.Toggle(new Rect(280f, 280f, 140f, 20f), PlayerPrefs.GetInt("MapSettings") == 1, "In Area"); bool flag92 = GUI.Toggle(new Rect(420f, 280f, 140f, 20f), PlayerPrefs.GetInt("MapSettings") == 2, "Anywhere");
-		GUI.Label(new Rect(10f, 300f, 160f, 40f), "Final Boss Access:"); bool flaga0 = GUI.Toggle(new Rect(140f, 300f, 140f, 20f), PlayerPrefs.GetInt("FinalBossAccess") == 0, "Vanilla"); bool flaga1 = GUI.Toggle(new Rect(280f, 300f, 140f, 20f), PlayerPrefs.GetInt("FinalBossAccess") == 1, "Standard Bosses"); bool flaga2 = GUI.Toggle(new Rect(420f, 300f, 140f, 20f), PlayerPrefs.GetInt("FinalBossAccess") == 2, "All Bosses");
+		GUI.Label(new Rect(10f, 260f, 160f, 40f), "Map Shuffle:"); bool flag90 = GUI.Toggle(new Rect(140f, 260f, 140f, 20f), PlayerPrefs.GetInt("MapSettings") == 0, "Start With"); bool flag91 = GUI.Toggle(new Rect(280f, 260f, 140f, 20f), PlayerPrefs.GetInt("MapSettings") == 1, "In Area"); bool flag92 = GUI.Toggle(new Rect(420f, 260f, 140f, 20f), PlayerPrefs.GetInt("MapSettings") == 2, "Anywhere");
+		GUI.Label(new Rect(10f, 280f, 160f, 40f), "Final Boss Access:"); bool flaga0 = GUI.Toggle(new Rect(140f, 280f, 140f, 20f), PlayerPrefs.GetInt("FinalBossAccess") == 0, "Vanilla"); bool flaga1 = GUI.Toggle(new Rect(280f, 280f, 140f, 20f), PlayerPrefs.GetInt("FinalBossAccess") == 1, "Standard Bosses"); bool flaga2 = GUI.Toggle(new Rect(420f, 280f, 140f, 20f), PlayerPrefs.GetInt("FinalBossAccess") == 2, "All Bosses");
+		GUI.Label(new Rect(10f, 300f, 160f, 40f), "Ultimate Sword:"); bool flagb0 = GUI.Toggle(new Rect(140f, 300f, 140f, 20f), PlayerPrefs.GetInt("UltShuffle") == 0, "Vanilla"); bool flagb1 = GUI.Toggle(new Rect(280f, 300f, 100f, 20f), PlayerPrefs.GetInt("UltShuffle") == 1, "Shuffled");
+		//GUI.Label(new Rect(10f, 320f, 160f, 40f), "Blind Checks:"); bool flagc0 = GUI.Toggle(new Rect(140f, 320f, 140f, 20f), PlayerPrefs.GetInt("BlindChecks") == 0, "On"); bool flagc1 = GUI.Toggle(new Rect(280f, 320f, 100f, 20f), PlayerPrefs.GetInt("BlindChecks") == 1, "Off");
 
 		GUI.Label(new Rect(10f, 360f, 160f, 40f), "Seed Preset:"); bool flagy0 = GUI.Toggle(new Rect(140f, 360f, 100f, 20f), PlayerPrefs.GetInt("DoSeedPreset") == 0, "On"); bool flagy1 = GUI.Toggle(new Rect(240f, 360f, 100f, 20f), PlayerPrefs.GetInt("DoSeedPreset") == 1, "Off");
+		GUI.Label(new Rect(10f, 400f, 300f, 40f), "Progression Weight (experimental):"); ProgWeight = (int)GUI.HorizontalSlider(new Rect(310f, 405f, 112f, 20f), ProgWeight, 0, 1000); GUI.Label(new Rect(430f, 400f, 100f, 20f), ProgWeight <= 0 ? "Off" : (ProgWeight + 200).ToString());
 
 		if (flag00 && PlayerPrefs.GetInt("StartLogic") == 1)
 		{
@@ -158,7 +165,8 @@ public class RandomizerEditor : MonoBehaviour
 
 		if (flag80 && PlayerPrefs.GetInt("TrapRate") != 0)
 		{
-			PlayerPrefs.SetInt("TrapRate", 0);
+			LogDebug("smoof");
+			TrapPercent = 0;
 		}
 		else if (flag81 && PlayerPrefs.GetInt("TrapRate") <= 0)
 		{
@@ -168,14 +176,14 @@ public class RandomizerEditor : MonoBehaviour
 		{
 			PlayerPrefs.SetInt("TrapRate", -1);
 		}
-		if (flag81)
+		if (flag81 && !flag80 && !flag82)
 		{
-			GUI.Label(new Rect(10f, 220f, 160f, 40f), "Trap Percentage:"); TrapPercent = (int)GUI.HorizontalSlider(new Rect(140f, 225f, 112f, 20f), TrapPercent, 1, 100); GUI.Label(new Rect(280f, 220f, 100f, 20f), TrapPercent + "%");
-			GUI.Label(new Rect(10f, 240f, 160f, 40f), "Trap Intensity:"); Intensity = GUI.HorizontalSlider(new Rect(140f, 245f, 112f, 20f), Intensity, 1, 10); GUI.Label(new Rect(280f, 240f, 100f, 20f), (int)Intensity + "/10");
+			GUI.Label(new Rect(10f, 220f, 160f, 40f), "Trap Percentage:"); TrapPercent = (int)GUI.HorizontalSlider(new Rect(140f, 225f, 112f, 20f), TrapPercent, 1, 100); GUI.Label(new Rect(280f, 220f, 100f, 20f), TrapPercent + "%"); PlayerPrefs.SetInt("TrapRate", TrapPercent);
+			GUI.Label(new Rect(10f, 240f, 160f, 40f), "Trap Intensity:"); Intensity = GUI.HorizontalSlider(new Rect(140f, 245f, 112f, 20f), Intensity, 1, 10); GUI.Label(new Rect(280f, 240f, 100f, 20f), (int)Intensity + "/10"); PlayerPrefs.SetInt("TrapIntensity", (int)Intensity);
 		}
-		else if (flag82)
+		else if (flag82 && !flag81 && !flag80)
 		{
-			GUI.Label(new Rect(10f, 240f, 160f, 40f), "Trap Intensity:"); Intensity = GUI.HorizontalSlider(new Rect(140f, 245f, 112f, 40f), Intensity, 1, 10); GUI.Label(new Rect(280f, 240f, 100f, 20f), (int)Intensity + "/10");
+			GUI.Label(new Rect(10f, 240f, 160f, 40f), "Trap Intensity:"); Intensity = GUI.HorizontalSlider(new Rect(140f, 245f, 112f, 40f), Intensity, 1, 10); GUI.Label(new Rect(280f, 240f, 100f, 20f), (int)Intensity + "/10"); PlayerPrefs.SetInt("TrapIntensity", (int)Intensity);
 		}
 
 		if (flag90 && PlayerPrefs.GetInt("MapSettings") != 0)
@@ -203,6 +211,22 @@ public class RandomizerEditor : MonoBehaviour
 		{
 			PlayerPrefs.SetInt("FinalBossAccess", 2);
 		}
+		if (flagb0 && PlayerPrefs.GetInt("UltShuffle") == 1)
+		{
+			PlayerPrefs.SetInt("UltShuffle", 0);
+		}
+		else if (flagb1 && PlayerPrefs.GetInt("UltShuffle") == 0)
+		{
+			PlayerPrefs.SetInt("UltShuffle", 1);
+		}
+		//if (flagc0 && PlayerPrefs.GetInt("BlindChecks") == 1)
+		//{
+		//	PlayerPrefs.SetInt("BlindChecks", 0);
+		//}
+		//else if (flagc1 && PlayerPrefs.GetInt("BlindChecks") == 0)
+		//{
+		//	PlayerPrefs.SetInt("BlindChecks", 1);
+		//}
 
 		if (flagy0 && PlayerPrefs.GetInt("DoSeedPreset") == 1)
 		{
@@ -218,11 +242,11 @@ public class RandomizerEditor : MonoBehaviour
 		}
 
 
-		if (GUI.Button(new Rect(10f, 400f, 50f, 30f), "Close"))
+		if (GUI.Button(new Rect(10f, 460f, 50f, 30f), "Close"))
         {
             expanded = false;
         }
-        if (GUI.Button(new Rect(70f, 400f, 50f, 30f), "Erase"))
+        if (GUI.Button(new Rect(70f, 460f, 50f, 30f), "Erase"))
 		{
 			//EraseConfirm = GUI.Button(new Rect(130f, 400f, 150f, 30f), "Are you sure?");
 			LoadSceneOnClick SaveLoader = FindObjectOfType<LoadSceneOnClick>();
@@ -232,7 +256,7 @@ public class RandomizerEditor : MonoBehaviour
 				PlayerPrefs.DeleteKey(SaveLoader.saveslot + key);
             SaveLoader.eraseSave();
         }
-        if (GUI.Button(new Rect(400f, 400f, 100f, 50f), "Play") && saveNumber > 0)
+        if (GUI.Button(new Rect(400f, 460f, 100f, 50f), "Play") && saveNumber > 0)
 		{
 			LoadSceneOnClick SaveLoader = FindObjectOfType<LoadSceneOnClick>();
 			if (Time.timeScale == 1f && SaveLoader.oldMainCam.GetComponent<fonduCam>().fonduCD >= SaveLoader.oldMainCam.GetComponent<fonduCam>().fonduDuration)
@@ -245,10 +269,15 @@ public class RandomizerEditor : MonoBehaviour
 				}
 				PlayerPrefs.SetInt("SeedPreset", seedPreset);
 				PlayerPrefs.SetInt("RandoLastWorld", saveNumber);
+				PlayerPrefs.SetInt("ProgWeight", ProgWeight <= 0 ? 0 : ProgWeight + 200);
+				PlayerPrefs.SetInt("TrapIntensity", (int)Intensity);
 				if (PlayerPrefs.GetInt("TrapRate", 0) == -1)
 					PlayerPrefs.SetInt(SaveLoader.saveslot + "TrapRate", -1);
 				else
+				{
+					PlayerPrefs.SetInt("TrapRate", TrapPercent);
 					PlayerPrefs.SetInt(SaveLoader.saveslot + "TrapRate", (PlayerPrefs.GetInt("TrapRate", 20) == 0 ? 0 : TrapPercent));
+				}
 				PlayerPrefs.SetInt(SaveLoader.saveslot + "TrapIntensity", PlayerPrefs.GetInt("TrapIntensity", (int)Intensity));
 				if (PlayerPrefs.GetInt("StartLogic") == 1)
 					PlayerPrefs.SetString(SaveLoader.saveslot + "respawn", "village");
@@ -297,11 +326,11 @@ public class RandomizerEditor : MonoBehaviour
 		GUI.Label(new Rect(10f, 360f, 160f, 40f), "Gear Pieces: " + (PlayerPrefs.GetInt("randomizerSlot" + saveNumber + "Gear1", 0) + PlayerPrefs.GetInt("randomizerSlot" + saveNumber + "Gear2", 0) + PlayerPrefs.GetInt("randomizerSlot" + saveNumber + "Gear3", 0)));
 		GUI.Label(new Rect(10f, 380f, 160f, 40f), "Seed: " + PlayerPrefs.GetInt("randomizerSlot" + saveNumber + "randoSeed", 0));
 
-		if (GUI.Button(new Rect(10f, 400f, 50f, 30f), "Close"))
+		if (GUI.Button(new Rect(10f, 460f, 50f, 30f), "Close"))
 		{
 			expanded = false;
 		}
-		if (GUI.Button(new Rect(70f, 400f, 50f, 30f), "Erase"))
+		if (GUI.Button(new Rect(70f, 460f, 50f, 30f), "Erase"))
 		{
 			//EraseConfirm = GUI.Button(new Rect(130f, 400f, 150f, 30f), "Are you sure?");
 			LoadSceneOnClick SaveLoader = FindObjectOfType<LoadSceneOnClick>();
@@ -311,7 +340,7 @@ public class RandomizerEditor : MonoBehaviour
 				PlayerPrefs.DeleteKey(SaveLoader.saveslot + key);
 			SaveLoader.eraseSave();
 		}
-		if (GUI.Button(new Rect(400f, 400f, 100f, 50f), "Play") && saveNumber > 0)
+		if (GUI.Button(new Rect(400f, 460f, 100f, 50f), "Play") && saveNumber > 0)
 		{
 			LoadSceneOnClick SaveLoader = FindObjectOfType<LoadSceneOnClick>();
 			if (Time.timeScale == 1f && SaveLoader.oldMainCam.GetComponent<fonduCam>().fonduCD >= SaveLoader.oldMainCam.GetComponent<fonduCam>().fonduDuration)

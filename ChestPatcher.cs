@@ -185,7 +185,7 @@ class ChestPatcherPatch1
                 }
             }
         }
-        catch (Exception e) { LogError("Error in chest update: " + e.ToString());  }
+        catch (Exception e) { LogError("Error in chest update for chest " + __instance.name + ": " + e.ToString());  }
         return false;
         }
 }

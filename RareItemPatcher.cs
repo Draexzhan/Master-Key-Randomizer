@@ -53,7 +53,9 @@ class RareItemPatcher
 			__instance.copyOfNextItem.name = __instance.nextItem.name;
 		}
 		__instance.isPotion = false;
-		if ((((__instance.isPomme || __instance.isFromage || __instance.isRez || __instance.isRez2 || __instance.isCafe || __instance.pierreFinale) && !__instance.EnCoffre && CheckClass.GetData(__instance.gameObject.name + __instance.OrigPos.ToString()).LocationName != "Fromage(-118.00, 101.94, -1.00)") || itemname == "Ruins Warp" || itemname == "Start Warp" || itemname == "Woods Potion" || itemname == "Snow Potion") && itemname != "Error")
+		if ((((__instance.isPomme || __instance.isFromage || __instance.isRez || __instance.isRez2 || __instance.isCafe || __instance.pierreFinale)
+            && !__instance.EnCoffre
+            && CheckClass.GetData(__instance.gameObject.name + __instance.OrigPos.ToString()).LocationName != "Nightclub - Meal") || itemname == "Ruins Warp" || itemname == "Start Warp" || itemname == "Woods Potion" || itemname == "Snow Potion") && itemname != "Error")
         {
             __instance.isUWMap = true;
             LogInfo(itemname + " should respawn.");
@@ -92,7 +94,7 @@ class RareItemPatcher
 		new string[1] { text }.CopyTo(array2, stringArray2.Length);
 		PlayerPrefsX.SetStringArray("binaryResetOnQuit", array2);
 
-		if ((__instance.gameObject.name + __instance.OrigPos.ToString()).Equals("Force2(165.50, 229.50, -1.00)"))
+		if ((__instance.gameObject.name + __instance.OrigPos.ToString()).Equals("Force2(165.50, 229.50, -1.00)") && PlayerPrefs.GetInt(UnityEngine.Object.FindObjectOfType<FoxMove>().saveslot + "muscle", 0) < 2)
         {
             CassableScript MyRock = FindMyRock(new Vector3(165, 232, 0));
             if (MyRock)

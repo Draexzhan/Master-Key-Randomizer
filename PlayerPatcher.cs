@@ -92,4 +92,12 @@ public class PlayerPatch
         }
         return false;
     }
+
+	[HarmonyPrefix]
+	[HarmonyPatch(typeof(PlayerHealthAndItemScript), nameof(PlayerHealthAndItemScript.Mort))]
+	public static bool DeathLink(PlayerHealthAndItemScript __instance)
+    {
+        //This is where deathlink code will go when AP implementation is underway
+        return true;
+    }
 }
